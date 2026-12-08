@@ -1,6 +1,6 @@
 # Hooks
 
-Six hooks I actually run, as copy-in files.
+Six hooks I actually run, as copy-in files, plus a honeytoken tripwire in `honeytokens/`.
 
 A rule *asks* the agent to behave. A hook **guarantees** it. Your rules file is guidance the model reads,
 weighs against everything else in context, and follows most of the time. A hook is code the harness runs on a
@@ -35,6 +35,7 @@ Rules got ignored. Guards did not.
 | File | Event | What it does | Blocks? |
 |---|---|---|---|
 | `pre_tool_use_secrets.py` | **PreToolUse** | Refuses any route to a credential (env file, ssh keys, `.pem`, `.aws`, `.netrc`, or dumping the process environment) and refuses `rm -rf`. Committed `.env.example` is allowed. | **Yes** |
+| [`honeytokens/`](honeytokens/) | **PostToolBatch** + PreToolUse + UserPromptSubmit | Fake keys as tripwires. The moment one shows up in anything the agent read, it stops before the model gets another turn and the session locks. Catches what slips past a blocking hook. | **Yes** |
 | `pre_tool_use_dependencies.py` | **PreToolUse** | Declared file coupling, enforced. The agent cannot edit a file until it has read that file's dependencies this session. | **Yes** (or injects) |
 | `post_tool_use_log.py` | **PostToolUse** | Appends one JSONL line per tool call to `logs/agent-actions.jsonl`. A greppable audit trail of everything the agent did. | No |
 | `session_start_context.py` | **SessionStart** | Injects what is true *today*: branch, uncommitted files, recent commits, plus any working-notes file. | No |

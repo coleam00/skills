@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "PostToolBatch": [
+      { "hooks": [{ "type": "command", "command": "uv run ~/.claude/hooks/honeytokens.py" }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "uv run ~/.claude/hooks/honeytokens.py" }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "uv run ~/.claude/hooks/honeytokens.py" }] }
+    ]
+  }
+}
