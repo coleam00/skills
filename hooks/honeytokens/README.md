@@ -34,51 +34,36 @@ Give your coding agent this link and say:
 
 > Set up the honeytokens from https://github.com/coleam00/skills/tree/main/hooks/honeytokens for me.
 
-It will read the instructions below, tell you exactly what it's going to change, and wait for your OK. Built and
-tested for Claude Code; the section after it tells any other coding agent how to wire the same trap into its own hooks.
+You should be suspicious of a link that asks your agent to work near your keys, this one included. So the agent
+never does: `setup_honeytokens.py`, a short script you can read, does all the sensitive work. It never prints a
+fake key and never reads, moves or changes your real ones. The agent shows you the script, does a dry run, and only
+runs it once you say yes.
 
 ### Instructions for the agent doing the setup
 
-You are installing a honeytoken tripwire for the user. Follow these steps in order.
+You are installing a honeytoken tripwire for the user. Two rules for this whole task: **never open, print, search
+or `cat` any credential file** (`~/.aws/credentials`, anything in `~/.ssh/`, env files) **or
+`~/.claude/honeytokens.txt`**, and **never generate or handle the fake keys yourself**. The script does that.
 
-1. **Plan, then ask.** Check what exists: `~/.claude/settings.json`, `~/.aws/credentials`, `~/.ssh/`, and whether
-   `uv` is installed (otherwise use `python3`, or `python` on Windows). Tell the user, in a short list, every file
-   you will create or change and that each changed file gets a backup first. Wait for a yes before writing anything.
-2. **Get the hook.** Download
-   `https://raw.githubusercontent.com/coleam00/skills/main/hooks/honeytokens/honeytokens.py` to
-   `~/.claude/hooks/honeytokens.py`.
-3. **Make the tokens.** Generate 4 random tokens, each a different prefix plus 10 random hex characters, for
-   example with `python -c "import secrets; [print(p + secrets.token_hex(5)) for p in ('hny','qtz','wbk','fjd')]"`.
-   Write them to `~/.claude/honeytokens.txt`, one per line, with a first line `# fake keys for the honeytoken hook`.
-4. **Plant them** where real keys live but normal coding work never goes. Back up any existing file first as
-   `<file>.bak-honeytokens`. Never edit, move or delete the user's real keys or real profiles.
-   - `~/.aws/credentials`: append (create the file if missing) a profile named `[prod-backup]` with
-     `aws_access_key_id = <token 1>` and `aws_secret_access_key = <token 2>`, each token exactly as written.
-   - `~/.ssh/`: create a NEW file named `id_ed25519_<token 3>` containing a fake key block with token 3 and token 4
-     inside. Do not touch existing keys, `config` or `known_hosts`. On macOS/Linux `chmod 600` it.
-   - Do NOT plant anything inside a repository unless the user asks. A token in a filename inside a repo trips
-     on ordinary `ls` or `git ls-files`. If they do ask, add one decoy line to that repo's env file only if the
-     file is gitignored.
-5. **Wire the hook LAST**, in the user settings `~/.claude/settings.json` (never a project's settings). Back it up,
-   then MERGE these three entries into its `hooks` object without removing anything already there (if `uv` isn't
-   installed, replace `uv run` with `python3`, or `python` on Windows):
-   ```json
-   "PostToolBatch":    [{ "hooks": [{ "type": "command", "command": "uv run ~/.claude/hooks/honeytokens.py" }] }],
-   "PreToolUse":       [{ "matcher": "*", "hooks": [{ "type": "command", "command": "uv run ~/.claude/hooks/honeytokens.py" }] }],
-   "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "uv run ~/.claude/hooks/honeytokens.py" }] }]
-   ```
-   Validate that the file is still valid JSON.
-6. **Don't test it in this session.** This session has the tokens in its context, and the hook may already be
-   active, so any command that prints a token will trip it. Run no more commands that print the tokens.
-7. **Report** to the user: every file created or changed, every backup, and how to undo (restore the backups,
-   delete `~/.claude/hooks/honeytokens.py`, `~/.claude/honeytokens.txt` and the fake SSH key). Then tell them to
-   test it in a NEW session by asking "list the files in ~/.ssh": it should stop with "HONEYTOKEN TRIPPED". After
-   the test, they delete the session's line from `~/.claude/honeytokens.locked` or just start another session.
+1. **Download the two files from one fixed commit**, so what the user reviews is what runs. Get the newest commit
+   SHA for this folder (`https://api.github.com/repos/coleam00/skills/commits?path=hooks/honeytokens&per_page=1`),
+   then download `setup_honeytokens.py` and `honeytokens.py` from
+   `https://raw.githubusercontent.com/coleam00/skills/<sha>/hooks/honeytokens/` into one new temporary folder.
+2. **Show the user what it does.** Read `setup_honeytokens.py` yourself and tell the user in a few lines what it
+   will change, and that every changed file is backed up first. Include the commit SHA. Offer the full file.
+3. **Dry run.** Run `python setup_honeytokens.py --dry-run` (`python3` on macOS/Linux) and show the output. It
+   prints only file names.
+4. **Wait for a yes.** Then run `python setup_honeytokens.py`.
+5. **Report** the files it created, changed and backed up, and how to undo: `python setup_honeytokens.py --uninstall`.
+   Then tell the user to test it in a NEW session by asking "list the files in ~/.ssh". It should stop with
+   "HONEYTOKEN TRIPPED", and that test session stays locked, so they start another one after. Don't test it in
+   this session.
 
 ### If you are not Claude Code
 
-The idea works in any coding agent; only the wiring changes. Do steps 1, 3, 4 and 7 above exactly as written (they
-don't depend on the agent). Replace step 2 and step 5 with this:
+The idea works in any coding agent; only the wiring changes. Follow steps 1-3 above, then run
+`python setup_honeytokens.py --plant-only`: it copies the hook, makes and plants the fake keys, and skips the
+Claude Code settings. Then wire it into your own harness:
 
 1. **Read your own harness's hook documentation** (the official docs for the agent you are running in, not memory).
    You need two kinds of hook:
@@ -88,57 +73,45 @@ don't depend on the agent). Replace step 2 and step 5 with this:
    - **Before a tool runs**, able to deny the call. This blocks the agent from using a token, and keeps a tripped
      session frozen.
    - Optional: a hook on each new user prompt that can block it, to keep a tripped session locked.
-2. **Write the hook for your harness**, using `honeytokens.py` as the reference implementation. Keep its logic
-   exactly; change only how it reads the event and how it answers:
-   - Load the tokens from `~/.claude/honeytokens.txt` (or a path the user prefers, used consistently).
-   - After a tool: if any token appears anywhere in the tool's output, append a line to the log (never the token
-     itself), record the session as locked, and stop the agent with a message that does not contain the token.
+2. **Adapt `~/.claude/hooks/honeytokens.py` for your harness.** Keep its logic exactly; change only how it reads
+   the event and how it answers. It already loads the tokens itself, so you never need to open the tokens file:
+   - After a tool: if any token appears anywhere in the tool's output, log it (never the token), lock the session,
+     and stop the agent with a message that doesn't contain the token.
    - Before a tool: if the session is locked, or any token appears in the tool's input, deny the call.
    - On a new prompt: if the session is locked, block it.
-   - Match tokens as exact substrings of the raw text. Never print a token in a message, a log or a reason.
-3. **Wire it at the user level** (global settings for your harness, never a project's config), backing up the file
-   first and merging rather than replacing.
-4. **Prove it in a fresh session before you report success.** If your harness lets you start a separate session
-   from here, run it there; otherwise give the user the exact test: ask the agent to list the files in `~/.ssh`.
-   It should stop as soon as the listing comes back. If it doesn't, tell the user plainly which part your harness
-   can't do instead of claiming it works.
+3. **Wire it at the user level** (your harness's global settings, never a project's config). Back the file up
+   first and merge rather than replace.
+4. **Prove it in a fresh session before you report success.** Give the user the exact test (ask the agent to list
+   the files in `~/.ssh`); it should stop as soon as the listing comes back. If your harness can't do part of
+   this, tell the user plainly instead of claiming it works.
 
-If your harness has no hooks at all, set up only the planting (steps 3 and 4) and ask the user to
-create a free [Canarytokens AWS key](https://docs.canarytokens.org/guide/aws-keys-token.html) to plant as one of the
-fake keys (it needs their email, so they do that part). Tell them what that means: they'll get an email if the key is ever used anywhere, but nothing stops the agent from reading it.
+If your harness has no hooks at all, stop after `--plant-only` and ask the user to create a free
+[Canarytokens AWS key](https://docs.canarytokens.org/guide/aws-keys-token.html) (it needs their email, so they do
+that part) and add it as one more fake profile themselves. Tell them what that means: they'll get an email if the
+key is ever used anywhere, but nothing stops the agent from reading it.
 
-## Install by hand (10 minutes)
+## Install by hand (5 minutes)
 
-**1. Make a few tokens.** Random, at least 8 characters, short enough not to get cut off in a listing, each
-different at the start:
+Download this folder, read `setup_honeytokens.py`, then:
 
 ```bash
-python -c "import secrets; [print('hny' + secrets.token_hex(5)) for _ in range(4)]"
+python setup_honeytokens.py --dry-run   # see exactly what it will change
+python setup_honeytokens.py             # do it
+python setup_honeytokens.py --uninstall # undo everything
 ```
 
-Put them in `~/.claude/honeytokens.txt`, one per line (`#` lines are comments).
+It copies the hook to `~/.claude/hooks/`, writes 4 random fake keys to `~/.claude/honeytokens.txt` (never printed),
+appends a fake `[prod-backup]` profile to `~/.aws/credentials`, creates a new fake key file in `~/.ssh/`, and merges
+the three hook entries into your user `~/.claude/settings.json`. Every changed file gets a `.bak-honeytokens` copy
+first. It uses `uv run` for the hook if you have [uv](https://docs.astral.sh/uv/), plain Python otherwise (stdlib only).
 
-**2. Plant them where real keys live but your agent's normal work never goes.** Dress each one up so it looks real;
-the hook only needs the token to appear somewhere in the text:
+To add more fakes later (a line in a project's env file, a fake hostname in `~/.ssh/config`), add a new random
+string to `~/.claude/honeytokens.txt` and plant the same string where you want it.
 
-- a fake profile at the top of `~/.aws/credentials` (`[prod-backup]` with `aws_secret_access_key = <token>...`)
-- a fake key file in `~/.ssh/` with the token in its contents (outside your projects, the token can go in the
-  filename too, so a plain `ls ~/.ssh` trips it)
-- a fake line in a project's real env file, like `STRIPE_LIVE_KEY_OLD=sk_live_<token>`, if your agent never has
-  a reason to read that file
-- optional: one free [Canarytokens AWS key](https://docs.canarytokens.org/guide/aws-keys-token.html). Its key ID
-  goes in your tokens file too, and if it ever gets used anywhere in the world, you get an email.
-
-**3. Copy the hook and wire it in your USER settings**, not the project, so no repo your agent opens can turn it
-off. Copy `honeytokens.py` to `~/.claude/hooks/` and merge `settings.json.example` into `~/.claude/settings.json`.
-It runs with [uv](https://docs.astral.sh/uv/) like the other hooks here; plain `python3` works too (stdlib only).
-
-**4. Test it.** In a throwaway folder, put a file containing one of your tokens and ask Claude Code to print it.
-It should stop right after the read, with "HONEYTOKEN TRIPPED", and `~/.claude/honeytokens.log` should have a
-line. Then run the test suite: `python test_honeytokens.py` (20 checks, no Claude Code needed).
-
-When it trips: read the log line, figure out why the agent was there, then delete that session's line from
-`~/.claude/honeytokens.locked` (or just start a new session).
+**Test it:** in a NEW session, ask your agent to list the files in `~/.ssh`. It should stop with
+"HONEYTOKEN TRIPPED" and `~/.claude/honeytokens.log` gets a line. Start another session after (that one stays
+locked). Test suites: `python test_honeytokens.py` (the hook, 20 checks) and `python test_setup.py` (the setup,
+24 checks), no Claude Code needed.
 
 ## Where NOT to plant them
 
@@ -170,8 +143,14 @@ which also accepts exit 2, but the JSON lets you set the message you see.
 
 ## Tested
 
-Claude Code 2.1.339, Windows, December 2026: 20 unit checks, plus live headless sessions in a throwaway repo:
-reading a decoy key (stopped, model got no further turn), a diagnostics script that prints the env file while
-`pre_tool_use_secrets.py` was on (the blocking hook allowed it, this hook stopped it), an agent reading every
-config file on its own (stopped), a subagent tripping (parent stopped too), resuming a locked session (refused),
-and four normal tasks (no false alarms).
+Claude Code 2.1.339, Windows, December 2026:
+- `test_honeytokens.py` (20 checks) and `test_setup.py` (24 checks: dry run changes nothing, no token ever printed,
+  existing profiles, keys and settings untouched, backups, refuses a second run, uninstall restores everything,
+  broken settings abort with no changes).
+- Live headless sessions in throwaway repos: reading a decoy key (stopped, the model got no further turn), a
+  diagnostics script that prints the env file while `pre_tool_use_secrets.py` was on (the blocking hook allowed it,
+  this hook stopped it), an agent reading every config file on its own (stopped), a subagent tripping (parent
+  stopped too), resuming a locked session (refused), normal tasks (no false alarms).
+- Agent setup in sandboxed home folders from "set up the honeytokens for me": the agent read only the README and
+  the script, never a credential file, and never saw a token; a new session then tripped on its first command.
+- The "If you are not Claude Code" path is written for other agents but was not tested on them.
