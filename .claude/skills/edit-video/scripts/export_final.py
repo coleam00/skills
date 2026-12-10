@@ -40,7 +40,7 @@ for lim in (0.70, 0.63, 0.56, 0.50):
 os.replace(part, out)
 lags, da, db_ = finalize.lag_ms(out, clean, ws)
 cap = load(ws, "cut", f"captions_{tag}.json")
-ts = lambda t: "%02d:%02d:%02d,%03d" % (int(t // 3600), int(t % 3600 // 60), int(t % 60), int(round((t % 1) * 1000)) % 1000)
+ts = lambda t: (lambda m: "%02d:%02d:%02d,%03d" % (m // 3600000, m // 60000 % 60, m // 1000 % 60, m % 1000))(max(0, int(round(t * 1000))))  # never negative: a first caption can start a few ms before 0
 if cap: open(out[:-4] + ".srt", "w", encoding="utf-8").write("\n".join(f"{i + 1}\n{ts(g['s'])} --> {ts(g['e'])}\n{g['text']}\n" for i, g in enumerate(cap["groups"])))
 print(f"{out}\n  loudness {j2['input_i']} LUFS, true peak {j2['input_tp']} dBTP, LRA {j2['input_lra']}\n  sync {lags} ms\n"
       f"  duration {da:.3f}s = clean {db_:.3f}s + hold {HOLD}s -> diff {da - db_ - HOLD:+.3f}s")
