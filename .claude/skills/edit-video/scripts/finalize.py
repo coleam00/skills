@@ -70,7 +70,7 @@ def main():
     run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-map", "0:v:0", "-map", "0:a:0", *vopt, "-af", ln, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out])
     j2 = lufs(out); lags, da, db_ = lag_ms(out, os.path.join(d, "cut", f"clean_{tag}.mp4"), d)
     cap = load(d, "cut", f"captions_{tag}.json")
-    ts = lambda t: "%02d:%02d:%02d,%03d" % (int(t // 3600), int(t % 3600 // 60), int(t % 60), int(round((t % 1) * 1000)) % 1000)
+    ts = lambda t: (lambda m: "%02d:%02d:%02d,%03d" % (m // 3600000, m // 60000 % 60, m // 1000 % 60, m % 1000))(max(0, int(round(t * 1000))))  # never negative: a first caption can start a few ms before 0
     if cap: open(out[:-4] + ".srt", "w", encoding="utf-8").write("\n".join(f"{i + 1}\n{ts(g['s'])} --> {ts(g['e'])}\n{g['text']}\n" for i, g in enumerate(cap["groups"])))
     ok = all(abs(x) < 0.5 for x in lags) and abs(da - db_ - hold) < 0.05
     print(f"{out}\n  loudness {j2['input_i']} LUFS, true peak {j2['input_tp']} dBTP\n  sync {lags} ms, duration {da:.3f}s vs clean {db_:.3f}s  {'OK' if ok else 'CHECK'}")
