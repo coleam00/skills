@@ -159,6 +159,12 @@ For the last two, restart your session (or run `/skills`) and they'll show up.
 |---|---|
 | `agent-config-audit` | Read-only audit of everything a repo's agent config can run on its own: Claude Code hooks and helpers, MCP servers, Codex, Cursor and Gemini CLI config, VS Code folder-open tasks, allow rules, auto-approval and plugin sources. Also checks dependencies (missing lockfiles, known-poisoned releases, code-running `.pth` files), secrets saved in `settings.local.json` or pasted into stored Claude Code and Codex conversations, and known-bad editor extensions. Flags downloads piped to a shell, encoded commands, `ANTHROPIC_BASE_URL` overrides, unpinned MCP packages and secrets in config, explains each in plain words with the fix, and never prints a secret. Point it at a repo before you open it, or at your whole code folder |
 
+**Evals: measure the experience, not just the reply**
+
+| Skill | What it does |
+|---|---|
+| `agent-experience` | Reads every whole conversation your agent had (pulled from Langfuse, plus what users did outside the chat) and sorts each into confirmed success, success with a grind, or failure, by what the user wanted and by agent version. Claude labels, a script counts. Comes with a worked example in `examples/northbound-gear/` to show how to make it your own |
+
 **Tools**
 
 | Skill | What it does |
