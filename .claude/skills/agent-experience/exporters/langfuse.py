@@ -2,19 +2,15 @@
 # requires-python = ">=3.10"
 # dependencies = ["httpx>=0.27", "python-dotenv>=1.0"]
 # ///
-"""Export whole conversations from Langfuse, one object per session, ready to label.
+"""Langfuse exporter: whole conversations, one object per session, in the format in
+references/sessions-format.md. Also the model to copy when writing an exporter for another platform.
 
-  uv run pull_sessions.py --sample 10 --seed 7 --out .ax/sessions.json
-  uv run pull_sessions.py --limit 500 --out .ax/sessions.json
-  uv run pull_sessions.py --since 2d --agent-version v2 --events data/events.jsonl --out .ax/sessions.json
+  uv run langfuse.py --sample 10 --seed 7 --out .ax/sessions.json
+  uv run langfuse.py --limit 500 --out .ax/sessions.json
+  uv run langfuse.py --since 2d --agent-version v2 --events data/events.jsonl --out .ax/sessions.json
 
 Needs LANGFUSE_HOST (or LANGFUSE_BASE_URL), LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY, from the
 environment or a .env file in the current directory.
-
-Each session in the output:
-  {"session_id", "user_id", "agent_version", "started_at",
-   "turns": [{"i", "user", "assistant", "tool_calls": [{"name", "args", "result"}], "scores": {name: value}}],
-   "events": [{"session_id", "ts", "type", ...}]}
 
 A turn is one trace in the session (its root observation's input and output). Tool calls are the trace's
 TOOL observations. Scores are every numeric score on the trace, whatever your judge calls them.

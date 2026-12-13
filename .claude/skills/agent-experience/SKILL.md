@@ -1,6 +1,6 @@
 ---
 name: agent-experience
-description: Measure how people actually experienced a conversational AI agent, one whole conversation at a time, instead of grading each reply on its own. Pulls sessions from Langfuse (plus anything the user did outside the chat), has Claude label every conversation for where the user repeated themselves, settled for less or corrected the agent and when the agent finally understood them, then a script sorts each one into confirmed success, success with a grind, failure or out of scope, grouped by what the user wanted and by agent version. Use when asked how an agent is really doing, why users aren't converting even though the evals pass, to "run the experience report", or to compare two versions of an agent.
+description: Measure how people actually experienced a conversational AI agent, one whole conversation at a time, instead of grading each reply on its own. Exports conversations from your eval or tracing platform (Langfuse included, others by writing a small exporter), has Claude label each one for where the user repeated themselves, settled for less or corrected the agent, then a script sorts every conversation into confirmed success, success with a grind or failure, by what the user wanted and by agent version. Not set up yet; the first run sets it up for your agent and rewrites this file. Use when asked how an agent is really doing, why users aren't getting what they came for even though the evals pass, to "run the experience report", or to compare two versions of an agent.
 ---
 
 # Agent experience report
@@ -9,25 +9,30 @@ Per-turn evals score each reply on its own. This skill looks at each whole conve
 
 Claude does the reading and labelling. A script does all the counting, so the same labels always give the same numbers.
 
-This is the general starting point. `examples/northbound-gear/` is the version built for one shopping agent, to show what making it your own looks like.
+## Setup (first run: do this, then replace this section)
 
-## 0. Set it up for your agent (first run only)
+This file is a starting point. What a good and a bad experience looks like depends on the agent, so before the first report, make it this agent's own.
 
-Save these to `.ax/config.md` and reuse them on every run, or the numbers won't compare between runs. Add `.ax/` to `.gitignore`: it holds real conversations.
+1. **Make it editable.** If this folder is inside a plugin install (its path contains `plugins`), copy it to `.claude/skills/agent-experience/` in the project and make every change to that copy.
+2. **Work out as much as you can yourself, then ask once.**
+   - **Platform:** look at the dependencies, imports and the names (never the values) of the environment variables for `langfuse`, `langsmith`, `braintrust`, `phoenix`/`arize`, `helicone`, or the agent's own conversation table or logs.
+   - **The agent:** read its system prompt and tools, then a few real conversations once you can reach them.
+   - **Events:** look for anything that logs what users do outside the chat (site search, tickets, checkout).
+   - Then send the user ONE message with what you found and what you propose, so they only confirm or correct: where the conversations are, the intents with their rules, what counts as getting it done, which events mean "did it themselves" and which mean "got it done elsewhere". Ask what a bad experience looks like for this agent beyond the usual signs below. Anything you couldn't find becomes a question in that same message.
+3. **Exporter.** Get the conversations into the format in [references/sessions-format.md](references/sessions-format.md). For Langfuse, `exporters/langfuse.py` works as is (keys from the environment or a `.env`). For anything else, write `exporters/<platform>.py` the way that file describes, and check 3 sessions against the platform.
+4. **Intents.** 3 to 8 names for what users come to do, each with a one-line rule for when it applies, plus `other` for things the agent was never meant to do.
+5. **Signals and buckets.** Keep the defaults below unless the user's answer to "what does bad look like" needs something else. A new per-turn signal goes in the label format and in the grind rule in `scripts/ax_report.py`. Map the outside-the-chat events: which types mean "did it themselves" (`--self-serve`) and which mean "got it done outside the chat" (`--conversion`).
+6. **Rewrite this file.** Replace this whole Setup section with a `## This agent` section: what the agent does, the export command with its real flags, the intents with their rules, the event types, and what good and bad look like. Put the agent's name in the description, drop "Not set up yet" from it, and put the real flags into the commands in steps 1 and 3. `examples/northbound-gear/SKILL.md` is a finished one for a shopping agent.
+7. **Run a quick look** (steps 1 to 4 on 10 conversations) and show the user the report.
 
-1. **Langfuse access.** `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in the environment or a `.env` in the directory you run from. The scripts never print them.
-2. **What one turn is.** Each turn should be one trace in a Langfuse session, with the user message as its input and the agent's reply as its output. If your sessions have other root observations too (a judge, a background job), pass the turn's name with `--turn-name`.
-3. **Intents.** Read the agent's system prompt and tools, or 10 sessions, and pick 3 to 8 names for what users come to do (for a shopping agent: `budget`, `fit`, `size_availability`, `specific_product`, `order_status`). Always add `other` for things the agent isn't built for.
-4. **Events (optional, and the most useful thing you can add).** A JSONL file of what each user did outside the chat, one event per line: `{"session_id": "...", "ts": "2026-12-01T18:59:35+00:00", "type": "site_search"}`. The report uses `chat_opened` and `chat_closed` to find the chat window, the types passed to `--self-serve` (default `site_search`) as "did it themselves", and the types passed to `--conversion` (default `purchase`) as "got it done outside the chat". Use whatever your product logs, like `ticket_opened`, `docs_search` or `checkout`.
-
-## 1. Pull the sessions
+## 1. Export the conversations
 
 ```bash
-uv run "${CLAUDE_SKILL_DIR}/scripts/pull_sessions.py" --sample 10 --seed 7 --out .ax/sessions.json    # a quick look
-uv run "${CLAUDE_SKILL_DIR}/scripts/pull_sessions.py" --limit 500 --out .ax/sessions.json             # last 30 days, up to 500
+uv run "${CLAUDE_SKILL_DIR}/exporters/langfuse.py" --sample 10 --seed 7 --out .ax/sessions.json    # a quick look
+uv run "${CLAUDE_SKILL_DIR}/exporters/langfuse.py" --limit 500 --out .ax/sessions.json             # last 30 days, up to 500
 ```
 
-Add `--events <file>` to join the events, `--since 7d` to change the window, and `--agent-version v2` to keep one version (read from the trace metadata key `agent_version`, or `--version-key`). Each session has its turns, numbered from 0 in `i`, every numeric score on each turn, and the tool calls with their results. When the file holds more than one version, the report adds a version-by-version table.
+`--events <file>` joins what users did outside the chat, `--since 7d` changes the window, and `--agent-version v2` keeps one version. `.ax/` holds real conversations: keep it in `.gitignore`.
 
 ## 2. Label each conversation
 
@@ -36,7 +41,7 @@ Read every turn of a session in order, then write one label. Judge what the user
 ```json
 {
   "session_id": "...",
-  "intent": "one of the intents from .ax/config.md, or other",
+  "intent": "one of this agent's intents, or other",
   "ask": "what they wanted, in a few words, e.g. 'rain jacket under $150'",
   "turns": [{"i": 0, "restated": false, "narrowed": false, "corrected": false}],
   "confirmed_intent_turn": 1,
@@ -45,7 +50,7 @@ Read every turn of a session in order, then write one label. Judge what the user
 }
 ```
 
-- **intent**: what the conversation turned on. `other` takes it out of the scoring, so only use it for things the agent was never meant to do.
+- **intent**: what the conversation turned on. `other` takes it out of the scoring.
 - **turns**: one entry per turn, using `i` exactly as the session gives it. The first turn is 0.
 - **restated**: the user repeats a request or constraint they already gave.
 - **narrowed**: they cut their ask down because the agent couldn't do the original ("fine, anything then").
@@ -64,7 +69,7 @@ Empty `.ax/labels/` first (the report reads every JSON file in it), then write e
 uv run "${CLAUDE_SKILL_DIR}/scripts/ax_report.py" .ax/sessions.json .ax/labels --out .ax/report.md
 ```
 
-Pass `--session-url "https://<langfuse host>/project/<project id>/sessions/{id}"` to turn session ids into links.
+`--session-url "https://<platform>/.../{id}"` turns session ids into links.
 
 | Bucket | Rule |
 |---|---|
@@ -76,6 +81,6 @@ Pass `--session-url "https://<langfuse host>/project/<project id>/sessions/{id}"
 ## 4. Report back
 
 Open `.ax/report.md` and give the user, in order:
-1. The per-turn judge numbers next to the share of confirmed successes. If the judge looks about the same for the good and bad conversations, say so.
+1. The per-turn eval numbers next to the share of confirmed successes. If the scores look about the same for the good and bad conversations, say so.
 2. The intents with the most grind and failure, and the signal behind each.
-3. Two or three sessions to open in Langfuse to find the cause, then go find it in the traces if they want.
+3. Two or three sessions to open in the platform to find the cause, then go find it in the traces if they want.

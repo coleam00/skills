@@ -163,7 +163,7 @@ For the last two, restart your session (or run `/skills`) and they'll show up.
 
 | Skill | What it does |
 |---|---|
-| `agent-experience` | Reads every whole conversation your agent had (pulled from Langfuse, plus what users did outside the chat) and sorts each into confirmed success, success with a grind, or failure, by what the user wanted and by agent version. Claude labels, a script counts. Comes with a worked example in `examples/northbound-gear/` to show how to make it your own |
+| `agent-experience` | Reads every whole conversation your agent had and sorts each into confirmed success, success with a grind, or failure, by what the user wanted and by agent version. Claude labels, a script counts. Works with any eval or tracing platform (a Langfuse exporter is included). The first run sets it up for your agent and rewrites the skill; `examples/northbound-gear/` shows a finished one |
 
 **Tools**
 
