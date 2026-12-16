@@ -93,6 +93,7 @@ For the last two, restart your session (or run `/skills`) and they'll show up.
 | Skill | What it does |
 |---|---|
 | `plan-create-prd` | Interviews you into a problem-first PRD. Intent, never engineering decisions |
+| `one-problem-prd` | Turns a brain dump into ONE problem for ONE user, with how you'll measure success in production, at the top of the PRD. Everything else goes under Later |
 | `plan-architecture` | A working session on *how* to build it: stack, data shape, trade-offs, risks |
 | `plan-with-priorities` | Elicits what matters before recommending options, with small spikes and explicit tradeoffs |
 | `piv-slice-epic` | Slices an epic plus its architecture into PIV-sized tickets with a dependency graph |
